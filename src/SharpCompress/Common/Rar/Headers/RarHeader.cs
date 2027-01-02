@@ -12,6 +12,7 @@ internal partial class RarHeader : IRarHeader
 {
     private HeaderType _headerType;
     private bool _isRar5;
+    private bool _hasCrc;
 
     protected RarHeader()
     {
@@ -24,13 +25,15 @@ internal partial class RarHeader : IRarHeader
         IArchiveEncoding archiveEncoding
     )
     {
+        var header = new RarHeader();
         try
         {
-            var header = new RarHeader();
             header.Initialize(reader, isRar5, archiveEncoding);
             return header;
         }
-        catch (InvalidFormatException)
+        // The archive ends if there is no other header. A RAR5 header that starts but can't be read is
+        // damaged, and ending there would hide the entries after it.
+        catch (InvalidFormatException) when (!isRar5 || !header._hasCrc)
         {
             return null;
         }
@@ -48,6 +51,7 @@ internal partial class RarHeader : IRarHeader
         if (IsRar5)
         {
             HeaderCrc = reader.ReadUInt32();
+            _hasCrc = true;
             reader.ResetCrc();
             HeaderSize = (int)reader.ReadRarVIntUInt32(3);
             reader.Mark();

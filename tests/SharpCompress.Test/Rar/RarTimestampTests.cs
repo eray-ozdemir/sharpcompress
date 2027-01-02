@@ -121,6 +121,36 @@ public class RarTimestampTests : TestBase
         Assert.Equal(epoch.AddSeconds(3), file.FileLastAccessedTime);
     }
 
+    [Fact]
+    public void Rar5_Windows_File_Times_Outside_The_DateTime_Range_Are_Ignored()
+    {
+        // File header with an HTIME record: three Windows file times.
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(new byte[] { 0, 0, 0, 0, 37, 2, 1, 27, 0, 0, 0, 0, 1, 1, (byte)'a' });
+        writer.Write(new byte[] { 26, 3, 0x0e });
+        writer.Write(long.MaxValue); // year 30828
+        writer.Write(-1L);
+        writer.Write(0L); // year 1601
+        var data = stream.GetBuffer();
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            data,
+            ~RarCRC.CheckCrc(uint.MaxValue, data, 4, (int)stream.Length - 4)
+        );
+        stream.Position = 0;
+        using var reader = new RarCrcBinaryReader(stream);
+        var header = RarHeader.TryReadBase(reader, true, new ArchiveEncoding());
+        Assert.NotNull(header);
+        var file = FileHeader.Create(header, reader, HeaderType.File);
+
+        Assert.Null(file.FileLastModifiedTime);
+        Assert.Null(file.FileCreatedTime);
+        Assert.Equal(
+            new DateTime(1601, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            file.FileLastAccessedTime
+        );
+    }
+
     private static async Task CheckModificationTimes(
         string filename,
         bool useAsync,

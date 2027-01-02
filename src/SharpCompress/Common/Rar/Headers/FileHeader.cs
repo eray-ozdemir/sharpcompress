@@ -216,13 +216,16 @@ internal partial class FileHeader : RarHeader
             FileLastAccessedTime = ReadTime();
         }
 
-        DateTime ReadTime()
+        DateTime? ReadTime()
         {
             if ((flags & UnixTime) == 0)
             {
                 var fileTime = BinaryPrimitives.ReadInt64LittleEndian(data.AsSpan(offset));
                 offset += 8;
-                return DateTime.FromFileTimeUtc(fileTime);
+                // As in 7z and ZIP, ignore times that DateTime can't represent.
+                return fileTime >= 0 && fileTime <= DateTime.MaxValue.ToFileTimeUtc()
+                    ? DateTime.FromFileTimeUtc(fileTime)
+                    : null;
             }
 
             var seconds = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset));

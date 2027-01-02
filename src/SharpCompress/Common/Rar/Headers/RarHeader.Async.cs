@@ -15,15 +15,17 @@ internal partial class RarHeader
         CancellationToken cancellationToken = default
     )
     {
+        var header = new RarHeader();
         try
         {
-            var header = new RarHeader();
             await header
                 .InitializeAsync(reader, isRar5, archiveEncoding, cancellationToken)
                 .ConfigureAwait(false);
             return header;
         }
-        catch (InvalidFormatException)
+        // The archive ends if there is no other header. A RAR5 header that starts but can't be read is
+        // damaged, and ending there would hide the entries after it.
+        catch (InvalidFormatException) when (!isRar5 || !header._hasCrc)
         {
             return null;
         }
@@ -42,6 +44,7 @@ internal partial class RarHeader
         if (IsRar5)
         {
             HeaderCrc = await reader.ReadUInt32Async(cancellationToken).ConfigureAwait(false);
+            _hasCrc = true;
             reader.ResetCrc();
             HeaderSize = (int)
                 await reader.ReadRarVIntUInt32Async(3, cancellationToken).ConfigureAwait(false);
